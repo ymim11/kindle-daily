@@ -2,6 +2,7 @@ from datetime import date,timedelta
 import re
 import regional as r
 import update as u
+import photos
 from PIL import ImageDraw
 NAMES={'local':'02_local.png','event':'03_weekend.png','season':'04_seasonal.png','art':'05_art.png'}
 TITLES={'local':'今日の北摂','event':'今週末どこ行く？','season':'今しか見られない','art':'大人のお出かけ'}
@@ -33,20 +34,18 @@ def compact_title(title):
  t=re.sub(r'[。！!？?]+$','',t)
  return t or title
 
-def short_lines(d,title,k):
+def short_lines(d,title,k,width=686,size=36):
  t=compact_title(title)
  # 36 px and 686 px allow around 19 full-width characters per line.
  if k=='local':
   # Prefer a semantic break over an orphaned final character.
   for pattern in (r'^(.+?)、(20\d{2}年.+)$',r'^(.+?)で(.+開催)$'):
    m=re.match(pattern,t)
-   if m and all(d.textlength(x,font=u.f(36))<=686 for x in m.groups()):
+   if m and all(d.textlength(x,font=u.f(size))<=width for x in m.groups()):
     return list(m.groups())
-  lines=u.wrap(d,t,36,686,2)
-  if len(lines)==2 and len(lines[1])<4 and not lines[1].endswith('…'):
-   lines=[lines[0][:-4],lines[0][-4:]+lines[1]]
+  lines=u.wrap(d,t,size,width,2)
   return lines
- return u.wrap(d,t,36,686,3)
+ return u.wrap(d,t,size,width,3)
 
 def render(k,items,now,demo):
  im,d=u.canvas('',now)
@@ -58,13 +57,16 @@ def render(k,items,now,demo):
  d.line((36,238,722,238),fill=130,width=2)
  if not items:
   u.txt(d,379,405,'確認できた情報なし',43,anchor='mt');u.txt(d,379,486,'次回更新で再確認します',29,65,anchor='mt')
- for i,row in enumerate(items[:3]):
+ items=items[:3]; images=photos.prepare(items,demo=demo)
+ for i,row in enumerate(items):
   y=265+i*222
   if k=='local': label=shortdate(row['stamp'])+' 掲載 / '+row['area']
   elif k=='season':label= row['status'] if row.get('calendar') else shortdate(row['stamp'])+' 掲載 / '+row['area']+' / '+row.get('category',row['status'])
   else:label=shortdate(row['start'])+('〜'+shortdate(row['end']) if row['start']!=row['end'] else '')+' / '+row['area']
   u.txt(d,36,y,label,26,65)
-  for j,line in enumerate(short_lines(d,row['title'],k)):u.txt(d,36,y+40+j*44,line,36)
+  ph=images[i]; width=492 if ph else 686; size=32 if ph else 36
+  for j,line in enumerate(short_lines(d,row['title'],k,width,size)):u.txt(d,36,y+40+j*40,line,size)
+  photos.draw(im,d,ph,542,y+40,180,125,u.f)
   u.txt(d,36,y+181,row['source'][:25],23,80)
   d.line((36,y+210,722,y+210),fill=180,width=1)
  u.footer(d,('掲載日・開催期間を確認' if k!='event' else '開催期間内・詳細日は公式へ'),now,demo);u.save(im,NAMES[k])
