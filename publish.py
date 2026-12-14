@@ -1,5 +1,5 @@
 """Build a static HTTPS snapshot for the PW2. No LAN listener or PC is needed."""
-import argparse, hashlib, os, shutil, subprocess, sys, tempfile, time, json, html
+import argparse, hashlib, os, shutil, subprocess, sys, tempfile, time, json, html, re, urllib.parse
 from pathlib import Path
 from PIL import Image
 BASE=Path(__file__).resolve().parent
@@ -30,8 +30,23 @@ def publish(source,target,stamp=None):
             raw=p.read_bytes()
             if not 0<len(raw)<2_000_000:raise ValueError('Bad weather frame size: '+name)
             extra[name]=raw
-    # Preserve the legacy 8-line manifest. Extra forecast frames have their own manifest.
-    identity=b''.join(data.values())+('\n'.join(dates).encode('ascii') if dates else b'')+b''.join(extra.values())
+    records=json.loads((source/'pages.json').read_text(encoding='utf-8')) if (source/'pages.json').is_file() else []
+    pages={}; manifest_rows=[]; group_counts={}
+    for rec in sorted(records,key=lambda r:r['name']):
+        name=rec['name'];url=rec['url'];top=rec['top']
+        if not isinstance(top,int) or not 200<=top<=420:raise ValueError('Bad photo position')
+        if not re.fullmatch(r'p0[2-6]_0[1-8]\.png',name) or name in pages:raise ValueError('Bad article frame name')
+        if not url.startswith('https://') or len(url)>1800 or any(c.isspace() for c in url):raise ValueError('Bad image URL')
+        raw=(source/name).read_bytes()
+        with Image.open(source/name) as im:
+            if im.size!=(758,1024) or im.mode!='L':raise ValueError('Bad article frame')
+            im.verify()
+        if not 0<len(raw)<2_000_000:raise ValueError('Bad article frame size')
+        pages[name]=raw
+        manifest_rows.append(f'{name} {len(raw)} {hashlib.sha256(raw).hexdigest()} {top} {url}')
+    page_manifest='PAGES26\n'+'\n'.join(manifest_rows)+('\n' if manifest_rows else '')
+    # Preserve the legacy 8-line manifest. Extra forecast and article frames have independent manifests.
+    identity=b''.join(data.values())+('\n'.join(dates).encode('ascii') if dates else b'')+b''.join(extra.values())+page_manifest.encode('ascii')+b''.join(pages.values())
     ident=hashlib.sha256(identity).hexdigest()[:24]
     dest=target/ident; dest.mkdir(parents=True,exist_ok=True)
     for name,raw in data.items(): (dest/name).write_bytes(raw)
@@ -39,16 +54,17 @@ def publish(source,target,stamp=None):
         for name,raw in extra.items():(dest/name).write_bytes(raw)
         weather_manifest='\n'.join(dates+[f'{len(raw)} {hashlib.sha256(raw).hexdigest()}' for raw in extra.values()])+'\n'
         (dest/'weather_manifest').write_text(weather_manifest,encoding='ascii')
+    for name,raw in pages.items():(dest/name).write_bytes(raw)
+    (dest/'pages_manifest').write_text(page_manifest,encoding='ascii')
+    (dest/'articles.json').write_text(json.dumps(records,ensure_ascii=False,indent=2),encoding='utf-8')
+    print('PHOTO candidates published (URLs only)',len(pages),flush=True)
     manifest='\n'.join([ident,str(int(time.time()) if stamp is None else int(stamp))]+[f'{len(raw)} {hashlib.sha256(raw).hexdigest()}' for raw in data.values()])+'\n'
     (target/'manifest.tmp').write_text(manifest,encoding='ascii'); (target/'manifest.tmp').replace(target/'manifest')
-    credits_file=source/'photo_credits.json'
-    credits=json.loads(credits_file.read_text(encoding='utf-8')) if credits_file.is_file() else []
     def esc(x):return html.escape(str(x or ''),quote=True)
-    lines=['<!doctype html><meta charset="utf-8"><title>写真の出典</title><h1>写真の出典・ライセンス</h1><p>写真は縮小・モノクロ化しています。写真は掲載元が対象記事・イベントの原典として明示し、利用条件を確認できたものに限定しています。CC BY-SA の写真の加工部分も同じライセンスです。</p>']
-    for c in credits:
-        lines.append(f'<section><h2>{esc(c.get("credit_id"))} {esc(c.get("headline"))}</h2><p>{esc(c.get("kind"))} {esc(c.get("subject"))} / {esc(c.get("author"))} / <a href="{esc(c.get("license_url"))}">{esc(c.get("license"))}</a> / <a href="{esc(c.get("source"))}">写真原典</a> / <a href="{esc(c.get("article_url"))}">記事</a></p></section>')
+    lines=['<!doctype html><meta charset="utf-8"><title>記事原典</title><h1>記事・イベント原典</h1><p>写真は公開配信せず端末が原典から取得します。</p>']
+    for rec in records:lines.append(f'<p><a href="{esc(rec["article"])}">{esc(rec["title"])}</a></p>')
     (dest/'credits.html').write_text('\n'.join(lines),encoding='utf-8')
-    (target/'index.html').write_text(f'<!doctype html><meta charset="utf-8"><title>Kindle Daily</title><p>Kindle daily image feed.</p><a href="manifest">Manifest</a> | <a href="{ident}/credits.html">写真の出典</a>',encoding='utf-8')
+    (target/'index.html').write_text(f'<!doctype html><meta charset="utf-8"><title>Kindle Daily</title><p>Kindle daily image feed.</p><a href="manifest">Manifest</a> | <a href="{ident}/credits.html">記事原典</a>',encoding='utf-8')
     (target/'.nojekyll').touch()
     print('Published',ident,flush=True)
     return ident

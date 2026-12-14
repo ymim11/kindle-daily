@@ -140,7 +140,7 @@ def collect(now):
   x=results[src[1]]; print('SEASON',src[0],'candidates',x['examined'],'retained',len(x['rows']),'errors',x['errors'],x['status'],flush=True)
  return r.unique([x for v in results.values() for x in v['rows'] if valid(x,today)]+seeds(today))
 
-def select(rows,now):
+def select(rows,now,limit=3):
  today=now.date(); seq=[]
  for x in rows:
   if x.get('calendar'):
@@ -159,6 +159,6 @@ def select(rows,now):
  out=[]
  for k in keys[:3]:
   values=groups[k]; out.append(values[(slot//2)%min(3,len(values))])
- if len(out)<3:
+ if len(out)<limit:
   out.extend(x for x in seq if x not in out)
- return out[:3]
+ return out[:limit]

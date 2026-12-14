@@ -259,7 +259,7 @@ def weekend(today):
  if today.weekday()==6:a=today-timedelta(days=1)
  return a,a+timedelta(days=1)
 
-def choose(rows,now):
+def choose(rows,now,limit=3):
  today=now.date(); sat,sun=weekend(today)
  local=[r for r in rows['local'] if 0<=(today-date.fromisoformat(r['stamp'])).days<=10]
  local.sort(key=lambda r:(r['stamp'],r['area'] in ('豊中','吹田','箕面','池田')),reverse=True)
@@ -274,10 +274,10 @@ def choose(rows,now):
  art=[r for r in rows['art']+rows['event'] if (r.get('kind')=='art' or re.search(ART,r['title'])) and date.fromisoformat(r['end'])>=today and date.fromisoformat(r['start'])<=today+timedelta(days=45)]
  art=unique(art);art.sort(key=lambda r:(r['end'],r['start']))
  import seasonnews
- season=seasonnews.select(rows['season'],now)
+ season=seasonnews.select(rows['season'],now,limit=limit)
  # rotate eligible items each half-hour, preserve newest news ordering
  slot=today.toordinal()*48+now.hour*2+now.minute//30
  def rotate(seq):
-  if len(seq)<=3:return seq
-  n=(slot*3)%len(seq);return (seq[n:]+seq[:n])[:3]
- return {'local':diverse(local)[:3],'event':rotate(events),'season':season,'art':rotate(art)}
+  if len(seq)<=limit:return seq
+  n=(slot*3)%len(seq);return (seq[n:]+seq[:n])[:limit]
+ return {'local':diverse(local)[:limit],'event':rotate(events),'season':season,'art':rotate(art)}

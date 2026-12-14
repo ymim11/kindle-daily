@@ -47,33 +47,11 @@ def short_lines(d,title,k,width=686,size=36):
   return lines
  return u.wrap(d,t,size,width,3)
 
-def render(k,items,now,demo):
- im,d=u.canvas('',now)
- u.txt(d,36,118,TITLES[k],52)
- if k=='event':
-  sat,sun=r.weekend(now.date()); subtitle=f'{sat.month}/{sat.day}（土）– {sun.month}/{sun.day}（日）'
- else:subtitle={'local':'北摂の新着記事','season':'関西の旬・風物詩・自然','art':'美術館・特別公開・文化財'}[k]
- u.txt(d,36,191,subtitle,27,65)
- d.line((36,238,722,238),fill=130,width=2)
- if not items:
-  u.txt(d,379,405,'確認できた情報なし',43,anchor='mt');u.txt(d,379,486,'次回更新で再確認します',29,65,anchor='mt')
- items=items[:3]; images=photos.prepare(items,demo=demo)
- for i,row in enumerate(items):
-  y=265+i*222
-  if k=='local': label=shortdate(row['stamp'])+' 掲載 / '+row['area']
-  elif k=='season':label= row['status'] if row.get('calendar') else shortdate(row['stamp'])+' 掲載 / '+row['area']+' / '+row.get('category',row['status'])
-  else:label=shortdate(row['start'])+('〜'+shortdate(row['end']) if row['start']!=row['end'] else '')+' / '+row['area']
-  u.txt(d,36,y,label,26,65)
-  ph=images[i]; width=492 if ph else 686; size=32 if ph else 36
-  for j,line in enumerate(short_lines(d,row['title'],k,width,size)):u.txt(d,36,y+40+j*40,line,size)
-  photos.draw(im,d,ph,542,y+40,180,125,u.f)
-  u.txt(d,36,y+181,row['source'][:25],23,80)
-  d.line((36,y+210,722,y+210),fill=180,width=1)
- u.footer(d,('掲載日・開催期間を確認' if k!='event' else '開催期間内・詳細日は公式へ'),now,demo);u.save(im,NAMES[k])
 def run(now,demo):
- try:rows=demo_rows(now) if demo else r.choose(r.collect(now),now)
+ import pages
+ try:rows=demo_rows(now) if demo else r.choose(r.collect(now),now,limit=12)
  except Exception as e:
   print('Regional collection failed',repr(e),flush=True);rows={}
  for k in NAMES:
-  try:render(k,rows.get(k,[]),now,demo)
+  try:pages.run_group(k,rows.get(k,[]),now,demo)
   except Exception as e:print(k,repr(e));u.error_screen(NAMES[k],TITLES[k],now)

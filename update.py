@@ -377,25 +377,13 @@ def news_items(raw,now):
   key=re.sub(r'[^\w]','',unicodedata.normalize('NFKC',title)); pairs=set(zip(key,key[1:]))
   if not key or any(link and link==l or key==k or (pairs and len(pairs&p)/len(pairs|p)>=.7) for l,k,p in seen):continue
   seen.append((link,key,pairs));out.append((title,'',date,link))
-  if len(out)==3:break
+  if len(out)==12:break
  return out
 
 def render_news(items,now,demo=False):
- if not items:raise ValueError('No valid news within 24 hours')
- import photos
- im,d=canvas('主要ニュース',now)
- rows=[dict(title=item[0],url=item[3] if len(item)>3 else '',source='NHK NEWS') for item in items]
- images=photos.prepare(rows,demo=demo)
- for i,item in enumerate(items):
-  title,desc,date=item[:3]; y=130+i*267
-  txt(d,36,y,f'0{i+1}',29,80);txt(d,512,y,date.astimezone(JST).strftime('%H:%M'),24,80,anchor='rt')
-  # 170x130 thumbnail at right; no arbitrary or unrelated photo substituted.
-  ph=images[i]; width=490 if ph else 684
-  for j,l in enumerate(wrap(d,title,34,width,3)):txt(d,36,y+46+j*43,l,34)
-  photos.draw(im,d,ph,542,y+36,180,135, f)
-  d.line((36,y+234,722,y+234),fill=180,width=1)
- if len(items)<3:txt(d,36,920,f'取得できた記事：{len(items)}件',22,70)
- footer(d,'NHK NEWS / RSS',now,demo);save(im,'06_news.png')
+ import pages
+ rows=[dict(title=item[0],url=item[3] if len(item)>3 else '',source='NHK NEWS',when=item[2].astimezone(JST).strftime('%m/%d %H:%M'),stamp=item[2].astimezone(JST).date().isoformat()) for item in items]
+ pages.run_group('news',rows,now,demo)
 
 def error_screen(name,label,now):
  im,d=canvas('',now);txt(d,36,125,label,46);txt(d,379,370,'情報を取得できません',43,anchor='mm');txt(d,379,460,'クラウドの更新状況を確認',31,anchor='mm');footer(d,'取得失敗',now);save(im,name)
@@ -412,9 +400,11 @@ def main():
   try:func();print('OK:',name)
   except Exception as e:
    failed+=1;print('ERROR:',name,repr(e));error_screen(name,label,now)
- import contents, photos
+ import contents, pages
  contents.run(now,a.demo)
- photos.write_credits(SCREENS/'photo_credits.json')
+ pages.finish()
  (SCREENS/'ready').write_text(now.isoformat(),encoding='utf-8')
  return failed
-if __name__=='__main__':sys.exit(main())
+if __name__=='__main__':
+ sys.modules['update']=sys.modules[__name__]
+ sys.exit(main())
