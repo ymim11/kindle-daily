@@ -2,9 +2,14 @@ name: Kindle Cloud Update
 on:
   workflow_dispatch:
   schedule:
-    # UTC; same schedule as the existing workflow.
-    - cron: '17,47 0-14,19-23 * * *'
+    # UTC: every 30 minutes, all day, away from the top of the hour.
+    - cron: '13,43 * * * *'
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/update.yml'
 permissions:
+  actions: read
   contents: read
   pages: write
   id-token: write
@@ -32,6 +37,43 @@ jobs:
           path: cache
           key: kindle-regional-v13-${{ github.run_id }}-${{ github.run_attempt }}
           restore-keys: kindle-regional-v13-
+      - name: Find latest monthly feed
+        id: seasonal_run
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          runs=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/seasonal-monthly.yml/runs?branch=main&status=success&per_page=30" --jq '.workflow_runs[].id')
+          for run in $runs; do
+            [[ "$run" =~ ^[0-9]+$ ]] || continue
+            found=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run/artifacts?name=kansai-seasonal-monthly" --jq '[.artifacts[] | select(.expired==false and .name=="kansai-seasonal-monthly")] | length')
+            if [[ "$found" =~ ^[0-9]+$ ]] && (( found > 0 )); then
+              echo "id=$run" >> "$GITHUB_OUTPUT"
+              break
+            fi
+          done
+      - uses: actions/download-artifact@v5
+        if: steps.seasonal_run.outputs.id != ''
+        continue-on-error: true
+        with:
+          name: kansai-seasonal-monthly
+          path: tmp-seasonal
+          repository: ${{ github.repository }}
+          github-token: ${{ github.token }}
+          run-id: ${{ steps.seasonal_run.outputs.id }}
+      - name: Load monthly feed if available
+        shell: bash
+        run: |
+          if [[ -s tmp-seasonal/monthly.json ]]; then
+            mkdir -p cache
+            if python seasonal_feed.py --validate tmp-seasonal/monthly.json; then
+              cp tmp-seasonal/monthly.json cache/seasonal_monthly.json.tmp
+              mv cache/seasonal_monthly.json.tmp cache/seasonal_monthly.json
+            else
+              echo 'Monthly artifact invalid; retain previous cache/seed'
+            fi
+          fi
       - name: Fetch real data and render frames
         run: python publish.py
       - name: Check generated site
