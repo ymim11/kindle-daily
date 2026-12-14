@@ -35,12 +35,12 @@ def choose(now,limit=12):
    if not isinstance(e.get('title'),str) or not e['title'].strip():continue
    if not isinstance(e.get('area'),str):continue
    a,b=date.fromisoformat(e['start']),date.fromisoformat(e['end']);n=(b-a).days+1
-   if a>today+timedelta(days=14) or b<today or not 1<=n<=31:continue
+   if a>today+timedelta(days=14) or b<today or not 1<=n<=3:continue
    k=(e['pref'],e['title'],e['start'])
    if k not in selected or e.get('basis')=='reviewed':
     selected[k]=dict(e,stamp=str(today),calendar=True,status='日程公表',seasonal_db=True,duration=n,source=e.get('source','公式情報'))
   except (ValueError,TypeError,KeyError):continue
- return sorted(selected.values(),key=lambda e:(0 if e['duration']<=3 else 1 if e['duration']<=6 else 2,e['start'],e.get('basis')!='reviewed',e['title']))[:limit]
+ return sorted(selected.values(),key=lambda e:(e['start'],e.get('basis')!='reviewed',e['title']))[:limit]
 
 if __name__=='__main__':
  import argparse

@@ -28,7 +28,7 @@ def checked_seed(month):
    try:a,b=date.fromisoformat(r['公表開始日']),date.fromisoformat(r['公表終了日'])
    except (ValueError,TypeError):continue
    if not (0<=(b-a).days<=30) or r['府県'] not in PREFS or not safe_url(r['出典URL']):continue
-   out.append(dict(title=r['風物詩'],start=str(a),end=str(b),area=r['市町村・地域'],pref=r['府県'],source='関西風物詩DB',url=r['出典URL'],summary=r['説明'][:92],basis='reviewed',id=r['固定ID']))
+   out.append(dict(title=r['風物詩'],start=str(a),end=str(b),area=r['市町村・地域'],pref=r['府県'],source='関西風物詩DB',url=r['出典URL'],summary=r['説明'][:160],category=r.get('分野',''),basis='reviewed',id=r['固定ID']))
  return out
 def read_source(spec,first):
  import photos as security
@@ -61,7 +61,7 @@ def read_source(spec,first):
    try:
     a,b=date.fromisoformat(e['start']),date.fromisoformat(e['end'])
     u=e['url']
-    if a>=shift(first,1) or b<first or not 0<=(b-a).days<=6 or not SEASON.search(e['title']):continue
+    if a>=shift(first,1) or b<first or not 0<=(b-a).days<=2 or not SEASON.search(e['title']):continue
     if not safe_url(u) or urlsplit(u).hostname!=urlsplit(url).hostname:continue
     if e['title']=='' or re.search(r'中止|延期|未定|開催予定なし|主な一覧|まとめ|カレンダー',e['title']):continue
     out.append(dict(title=e['title'],start=str(a),end=str(b),area=pref,pref=pref,source=name,url=u,summary='',basis='official_listing'))

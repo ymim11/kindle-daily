@@ -35,7 +35,7 @@ def publish(source,target,stamp=None):
     for rec in sorted(records,key=lambda r:r['name']):
         name=rec['name'];url=rec['url'];top=rec['top']
         if not isinstance(top,int) or not 200<=top<=420:raise ValueError('Bad photo position')
-        if not re.fullmatch(r'p0[2-6]_0[1-8]\.png',name) or name in pages:raise ValueError('Bad article frame name')
+        if not re.fullmatch(r'p04_(?:0[1-9]|[1-3][0-9]|40)\.png',name) or name in pages:raise ValueError('Bad article frame name')
         if not url.startswith('https://') or len(url)>1800 or any(c.isspace() for c in url):raise ValueError('Bad image URL')
         raw=(source/name).read_bytes()
         with Image.open(source/name) as im:
@@ -43,8 +43,11 @@ def publish(source,target,stamp=None):
             im.verify()
         if not 0<len(raw)<2_000_000:raise ValueError('Bad article frame size')
         pages[name]=raw
-        manifest_rows.append(f'{name} {len(raw)} {hashlib.sha256(raw).hexdigest()} {top} {url}')
-    page_manifest='PAGES26\n'+'\n'.join(manifest_rows)+('\n' if manifest_rows else '')
+        from datetime import date
+        start,end=date.fromisoformat(rec['start']),date.fromisoformat(rec['end'])
+        if not 0<=(end-start).days<=2:raise ValueError('Not a 1-3 day event')
+        manifest_rows.append(f'{name} {len(raw)} {hashlib.sha256(raw).hexdigest()} {top} {start:%Y%m%d} {end:%Y%m%d} {url}')
+    page_manifest='PAGES33\n'+'\n'.join(manifest_rows)+('\n' if manifest_rows else '')
     seasonal=None; seasonal_marker='NONE\n'
     sm=source/'seasonal_text.json'
     if sm.is_file():

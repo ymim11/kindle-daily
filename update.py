@@ -396,7 +396,7 @@ def fake_weather(now,temp=8,pop=80):
 
 def main():
  parser=argparse.ArgumentParser();parser.add_argument('--demo',action='store_true');a=parser.parse_args();now=datetime.now(JST);failed=0
- for name,label,func in [('01_weather.png','天気',lambda:render_weather_set(fake_weather(now),now,True) if a.demo else live_weather(now)),('06_news.png','主要ニュース',lambda:render_news([(f'表示確認用の見出し {i}', '',now) for i in range(1,4)] if a.demo else news_items(fetch(CFG['news_rss']),now),now,a.demo))]:
+ for name,label,func in [('01_weather.png','天気',lambda:render_weather_set(fake_weather(now),now,True) if a.demo else live_weather(now))]:
   try:func();print('OK:',name)
   except Exception as e:
    failed+=1;print('ERROR:',name,repr(e));error_screen(name,label,now)
