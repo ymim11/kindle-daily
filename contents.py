@@ -5,11 +5,11 @@ import seasonal_feed, seasonal_photo, pages
 def run(now,demo):
     for name,label in [('02_local.png','今日の北摂'),('03_weekend.png','今週末どこ行く？'),('04_seasonal.png','関西の風物詩'),('05_art.png','大人のお出かけ'),('06_news.png','主要ニュース')]:
         u.error_screen(name,label,now)
-    rows=seasonal_feed.choose(now,limit=40)
-    print('SEASON short events candidates',len(rows),flush=True)
+    rows=seasonal_feed.choose(now,limit=120)
+    print('SEASON window',now.date(),'to',seasonal_feed.window_end(now.date()),'short events candidates',len(rows),flush=True)
     if demo:
         # Explicitly synthetic URLs for local tests; not used in live mode.
-        pairs=[(r,{'url':'https://example.com/test-%s.jpg'%i,'source':r['url']}) for i,r in enumerate(rows[:3]) if r.get('summary')]
+        pairs=[(r,{'url':'https://example.com/test-%s.jpg'%i,'source':r['url']}) for i,r in enumerate(rows) if r.get('summary')]
     else:
         pairs=seasonal_photo.prepare(rows)
     for i,(row,ph) in enumerate(pairs,1):

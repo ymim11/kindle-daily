@@ -32,10 +32,10 @@ def publish(source,target,stamp=None):
             extra[name]=raw
     records=json.loads((source/'pages.json').read_text(encoding='utf-8')) if (source/'pages.json').is_file() else []
     pages={}; manifest_rows=[]; group_counts={}
-    for rec in sorted(records,key=lambda r:r['name']):
+    for rec in sorted(records,key=lambda r:int(r['name'].split('_')[-1].split('.')[0])):
         name=rec['name'];url=rec['url'];top=rec['top']
         if not isinstance(top,int) or not 200<=top<=420:raise ValueError('Bad photo position')
-        if not re.fullmatch(r'p04_(?:0[1-9]|[1-3][0-9]|40)\.png',name) or name in pages:raise ValueError('Bad article frame name')
+        if not re.fullmatch(r'p04_(?:0[1-9]|[1-9][0-9]|1[01][0-9]|120)\.png',name) or name in pages:raise ValueError('Bad article frame name')
         if not url.startswith('https://') or len(url)>1800 or any(c.isspace() for c in url):raise ValueError('Bad image URL')
         raw=(source/name).read_bytes()
         with Image.open(source/name) as im:

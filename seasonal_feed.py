@@ -1,6 +1,6 @@
 """Select 1–3 day windows first, confirm dates and keep source metadata for reader photos."""
 from datetime import date,datetime,timedelta
-import json
+import json,re,unicodedata
 from pathlib import Path
 from urllib.parse import urlsplit
 from seasonal_monthly import checked_seed,shift,PREFS
@@ -16,11 +16,21 @@ def load_feed(path):
  datetime.fromisoformat(feed['generated_jst'])
  return feed
 
-def choose(now,limit=12):
- today=now.date()
+def window_end(today):
+ # Monday-based current week, plus three complete following weeks.
+ return today+timedelta(days=27-today.weekday())
+
+def title_key(title):
+ return re.sub(r'[^\w]','',unicodedata.normalize('NFKC',title)).casefold()
+
+def choose(now,limit=120):
+ today=now.date(); last=window_end(today)
  rows=[]
- for m in (shift(today,-1),shift(today,0),shift(today,1)):
-  rows+=checked_seed(m.strftime('%Y-%m'))
+ # Also cover a short event spanning the previous month and today.
+ month=shift(today-timedelta(days=2),0)
+ while month<=last:
+  rows+=checked_seed(month.strftime('%Y-%m'))
+  month=shift(month,1)
  monthly=ROOT/'cache'/'seasonal_monthly.json'
  try:
   feed=load_feed(monthly)
@@ -35,12 +45,14 @@ def choose(now,limit=12):
    if not isinstance(e.get('title'),str) or not e['title'].strip():continue
    if not isinstance(e.get('area'),str):continue
    a,b=date.fromisoformat(e['start']),date.fromisoformat(e['end']);n=(b-a).days+1
-   if a>today+timedelta(days=14) or b<today or not 1<=n<=3:continue
-   k=(e['pref'],e['title'],e['start'])
+   if a>last or b<today or not 1<=n<=3:continue
+   k=(e['pref'],title_key(e['title']),e['start'])
    if k not in selected or e.get('basis')=='reviewed':
     selected[k]=dict(e,stamp=str(today),calendar=True,status='日程公表',seasonal_db=True,duration=n,source=e.get('source','公式情報'))
   except (ValueError,TypeError,KeyError):continue
- return sorted(selected.values(),key=lambda e:(e['start'],e.get('basis')!='reviewed',e['title']))[:limit]
+ ordered=sorted(selected.values(),key=lambda e:(e['start'],e.get('basis')!='reviewed',e['title']))
+ if len(ordered)>limit:print('SEASON candidate cap',limit,'of',len(ordered),flush=True)
+ return ordered[:limit]
 
 if __name__=='__main__':
  import argparse

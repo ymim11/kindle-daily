@@ -79,8 +79,12 @@ def prepare(rows):
     for got in result:
         if got:
             r,ph=got;key=p.urlkey(ph['url']);seen.setdefault(key,set()).add(r['title'])
+    used=set()
     for got in result:
-        if got and len(seen[p.urlkey(got[1]['url'])])==1:out.append(got)
+        if not got:continue
+        key=p.urlkey(got[1]['url'])
+        if len(seen[key])==1 and key not in used:
+            out.append(got);used.add(key)
     # Preserve chronological priority, but lead with distinct categories and
     # prefectures where the pool allows. Remaining verified events are backups.
     first=[]; rest=[]; categories=set(); prefs=set()
