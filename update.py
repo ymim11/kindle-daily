@@ -168,11 +168,19 @@ def hourly_forecast(data,now):
   out.append((hour,get('weather_code'),get('temperature_2m')))
  return out
 
+def outfit_path(level,rain):
+ name=f'{level}_{int(rain)}.png'
+ for p in (BASE/'assets'/'outfits'/name,BASE/name):
+  if p.is_file():
+   print('WEATHER outfit',p.relative_to(BASE),flush=True)
+   return p
+ raise FileNotFoundError('Weather outfit not found: '+name+' (assets/outfits/ or repository root)')
+
 def render_weather(data,now,demo=False,obtained=None):
  hi,lo,code,pop,t,level,rain=weather_values(data,now)
  im,d=canvas(CFG['location'],now)
  d.text((36,124),'今日の推移',font=f(45),fill=0,anchor='lt',stroke_width=1);d.text((36,207),f'最高 {hi:.0f}°  最低 {lo:.0f}°',font=f(32),fill=0,anchor='lt',stroke_width=1)
- im.paste(Image.open(BASE/'assets'/'outfits'/f'{level}_{int(rain)}.png').convert('L'),(372,145));d=ImageDraw.Draw(im)
+ im.paste(Image.open(outfit_path(level,rain)).convert('L'),(372,145));d=ImageDraw.Draw(im)
  for n,(hour,wcode,temp) in enumerate(hourly_forecast(data,now)):
   y=270+n*95
   txt(d,36,y+19,f'{hour}時',30,65)
