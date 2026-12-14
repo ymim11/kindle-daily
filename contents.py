@@ -52,6 +52,13 @@ def run(now,demo):
  try:rows=demo_rows(now) if demo else r.choose(r.collect(now),now,limit=12)
  except Exception as e:
   print('Regional collection failed',repr(e),flush=True);rows={}
+ if not demo:
+  import seasonal_feed
+  try:
+   db=seasonal_feed.choose(now,limit=12)
+   if db: rows['season']=db
+   print('SEASONAL DB selected',len(db),'(max 12)',flush=True)
+  except Exception as e:print('SEASONAL DB fallback to existing sources',repr(e),flush=True)
  for k in NAMES:
   try:pages.run_group(k,rows.get(k,[]),now,demo)
   except Exception as e:print(k,repr(e));u.error_screen(NAMES[k],TITLES[k],now)

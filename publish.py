@@ -45,8 +45,17 @@ def publish(source,target,stamp=None):
         pages[name]=raw
         manifest_rows.append(f'{name} {len(raw)} {hashlib.sha256(raw).hexdigest()} {top} {url}')
     page_manifest='PAGES26\n'+'\n'.join(manifest_rows)+('\n' if manifest_rows else '')
+    seasonal=None; seasonal_marker='NONE\n'
+    sm=source/'seasonal_text.json'
+    if sm.is_file():
+        from datetime import date
+        seasonal=json.loads(sm.read_text(encoding='utf-8'))
+        sa,sb=date.fromisoformat(seasonal['start']),date.fromisoformat(seasonal['end'])
+        url=urllib.parse.urlsplit(seasonal['url'])
+        if not 0<=(sb-sa).days<=30 or url.scheme!='https' or not url.hostname or url.username or url.password:raise ValueError('Bad seasonal text record')
+        seasonal_marker='SEASON32\n'+sa.strftime('%Y%m%d')+'\n'+sb.strftime('%Y%m%d')+'\n'+hashlib.sha256(data['04_seasonal.png']).hexdigest()+'\n'
     # Preserve the legacy 8-line manifest. Extra forecast and article frames have independent manifests.
-    identity=b''.join(data.values())+('\n'.join(dates).encode('ascii') if dates else b'')+b''.join(extra.values())+page_manifest.encode('ascii')+b''.join(pages.values())
+    identity=b''.join(data.values())+('\n'.join(dates).encode('ascii') if dates else b'')+b''.join(extra.values())+page_manifest.encode('ascii')+b''.join(pages.values())+seasonal_marker.encode('ascii')+(json.dumps(seasonal,ensure_ascii=False,sort_keys=True).encode('utf-8') if seasonal else b'')
     ident=hashlib.sha256(identity).hexdigest()[:24]
     dest=target/ident; dest.mkdir(parents=True,exist_ok=True)
     for name,raw in data.items(): (dest/name).write_bytes(raw)
@@ -56,6 +65,7 @@ def publish(source,target,stamp=None):
         (dest/'weather_manifest').write_text(weather_manifest,encoding='ascii')
     for name,raw in pages.items():(dest/name).write_bytes(raw)
     (dest/'pages_manifest').write_text(page_manifest,encoding='ascii')
+    (dest/'seasonal_text').write_text(seasonal_marker,encoding='ascii')
     (dest/'articles.json').write_text(json.dumps(records,ensure_ascii=False,indent=2),encoding='utf-8')
     print('PHOTO candidates published (URLs only)',len(pages),flush=True)
     manifest='\n'.join([ident,str(int(time.time()) if stamp is None else int(stamp))]+[f'{len(raw)} {hashlib.sha256(raw).hexdigest()}' for raw in data.values()])+'\n'
@@ -63,6 +73,7 @@ def publish(source,target,stamp=None):
     def esc(x):return html.escape(str(x or ''),quote=True)
     lines=['<!doctype html><meta charset="utf-8"><title>記事原典</title><h1>記事・イベント原典</h1><p>写真は公開配信せず端末が原典から取得します。</p>']
     for rec in records:lines.append(f'<p><a href="{esc(rec["article"])}">{esc(rec["title"])}</a></p>')
+    if seasonal:lines.append(f'<p><a href="{esc(seasonal["url"])}">{esc(seasonal["title"])}</a>（風物詩メモ）</p>')
     (dest/'credits.html').write_text('\n'.join(lines),encoding='utf-8')
     (target/'index.html').write_text(f'<!doctype html><meta charset="utf-8"><title>Kindle Daily</title><p>Kindle daily image feed.</p><a href="manifest">Manifest</a> | <a href="{ident}/credits.html">記事原典</a>',encoding='utf-8')
     (target/'.nojekyll').touch()
