@@ -1,4 +1,4 @@
-import argparse, json, os, re, sys, html, math, unicodedata, urllib.request, urllib.parse, xml.etree.ElementTree as ET
+import argparse, json, os, re, sys, html, math, time, unicodedata, urllib.request, urllib.parse, xml.etree.ElementTree as ET
 from datetime import datetime, timezone, timedelta
 from pathlib import Path
 from email.utils import parsedate_to_datetime
@@ -49,7 +49,9 @@ def footer(d,source,now,demo=False):
 
 def weather_data(now):
  q={'latitude':CFG['latitude'],'longitude':CFG['longitude'],'timezone':'Asia/Tokyo','forecast_days':1,'hourly':'apparent_temperature,precipitation_probability,temperature_2m,weather_code','daily':'temperature_2m_max,temperature_2m_min,weather_code,precipitation_probability_max'}
- return json.loads(fetch('https://api.open-meteo.com/v1/forecast?'+urllib.parse.urlencode(q)))
+
+ url='https://api.open-meteo.com/v1/forecast?'+urllib.parse.urlencode(q)
+ return json.loads(fetch(url))
 def weather_values(data,now):
  daily=data['daily']; date=now.date().isoformat(); idx=daily['time'].index(date)
  h=data['hourly']; rows=[i for i,t in enumerate(h['time']) if t[:10]==date and int(t[11:13]) in CFG['commute_hours']]
@@ -166,7 +168,7 @@ def hourly_forecast(data,now):
   out.append((hour,get('weather_code'),get('temperature_2m')))
  return out
 
-def render_weather(data,now,demo=False):
+def render_weather(data,now,demo=False,obtained=None):
  hi,lo,code,pop,t,level,rain=weather_values(data,now)
  im,d=canvas(CFG['location'],now)
  d.text((36,124),'今日の推移',font=f(45),fill=0,anchor='lt',stroke_width=1);d.text((36,207),f'最高 {hi:.0f}°  最低 {lo:.0f}°',font=f(32),fill=0,anchor='lt',stroke_width=1)
@@ -180,7 +182,29 @@ def render_weather(data,now,demo=False):
  d.line((36,796,722,796),fill=100,width=2)
  d.text((36,821),OUTFITS[level]+'で出勤',font=f(43),fill=0,anchor='lt',stroke_width=1)
  txt(d,36,889,'傘を持って出かけましょう' if rain else '朝夕の体感温度を基準に',30)
- footer(d,'Open-Meteo',now,demo);save(im,'01_weather.png')
+ footer(d,'Open-Meteo / 前回予報' if obtained else 'Open-Meteo',obtained or now,demo);save(im,'01_weather.png')
+
+def live_weather(now):
+ # Never publish synthetic weather. Keep the last successful same-day forecast for 6 hours.
+ cache=BASE/'cache'/'weather_v14.json'; cache.parent.mkdir(parents=True,exist_ok=True)
+ last_error=None
+ for attempt in range(3):
+  try:
+   data=weather_data(now)
+   weather_values(data,now)
+   render_weather(data,now)
+   tmp=cache.with_suffix('.tmp');tmp.write_text(json.dumps({'obtained':now.isoformat(),'data':data}),encoding='utf-8');os.replace(tmp,cache)
+   print('WEATHER fresh',flush=True);return
+  except Exception as e:
+   last_error=e;print('WEATHER attempt',attempt+1,type(e).__name__,str(e),flush=True)
+   if attempt<2:time.sleep(2*(attempt+1))
+ try:
+  saved=json.loads(cache.read_text(encoding='utf-8')); obtained=datetime.fromisoformat(saved['obtained']).astimezone(JST)
+  age=(now-obtained).total_seconds()
+  if obtained.date()!=now.date() or not 0<=age<=21600:raise ValueError('Cached forecast expired')
+  render_weather(saved['data'],now,obtained=obtained);print('WEATHER cached',obtained.isoformat(),flush=True);return
+ except Exception as e:print('WEATHER cache unavailable',repr(e),flush=True)
+ raise RuntimeError('Weather unavailable after retries: '+repr(last_error))
 
 def clean(s):return re.sub(r'\s+',' ',html.unescape(re.sub(r'<[^>]+>',' ',s or ''))).strip()
 def news_items(raw,now):
@@ -215,7 +239,7 @@ def fake_weather(now,temp=8,pop=80):
  day=now.date().isoformat();return {'daily':{'time':[day],'temperature_2m_max':[temp+5],'temperature_2m_min':[temp-3],'weather_code':[61 if pop>=40 else 0],'precipitation_probability_max':[pop]},'hourly':{'time':[day+f'T{i:02d}:00' for i in range(24)],'apparent_temperature':[temp]*24,'precipitation_probability':[pop]*24,'temperature_2m':[temp]*24,'weather_code':[61 if pop>=40 else 0]*24}}
 def main():
  parser=argparse.ArgumentParser();parser.add_argument('--demo',action='store_true');a=parser.parse_args();now=datetime.now(JST);failed=0
- for name,label,func in [('01_weather.png','天気',lambda:render_weather(fake_weather(now) if a.demo else weather_data(now),now,a.demo)),('06_news.png','主要ニュース',lambda:render_news([(f'表示確認用の見出し {i}', '',now) for i in range(1,4)] if a.demo else news_items(fetch(CFG['news_rss']),now),now,a.demo))]:
+ for name,label,func in [('01_weather.png','天気',lambda:render_weather(fake_weather(now),now,True) if a.demo else live_weather(now)),('06_news.png','主要ニュース',lambda:render_news([(f'表示確認用の見出し {i}', '',now) for i in range(1,4)] if a.demo else news_items(fetch(CFG['news_rss']),now),now,a.demo))]:
   try:func();print('OK:',name)
   except Exception as e:
    failed+=1;print('ERROR:',name,repr(e));error_screen(name,label,now)
