@@ -34,6 +34,8 @@ def publish(source,target,stamp=None):
     pages={}; manifest_rows=[]; group_counts={}
     for rec in sorted(records,key=lambda r:int(r['name'].split('_')[-1].split('.')[0])):
         name=rec['name'];url=rec['url'];top=rec['top']
+        urls=list(dict.fromkeys([url]+[x['url'] for x in rec.get('alternatives',[])]))
+        if len(urls)>3 or any(not x.startswith('https://') or len(x)>1800 or '|' in x or any(c.isspace() for c in x) for x in urls):raise ValueError('Bad alternative image URL')
         if not isinstance(top,int) or not 200<=top<=420:raise ValueError('Bad photo position')
         if not re.fullmatch(r'p04_(?:0[1-9]|[1-9][0-9]|1[01][0-9]|120)\.png',name) or name in pages:raise ValueError('Bad article frame name')
         if not url.startswith('https://') or len(url)>1800 or any(c.isspace() for c in url):raise ValueError('Bad image URL')
@@ -46,8 +48,8 @@ def publish(source,target,stamp=None):
         from datetime import date
         start,end=date.fromisoformat(rec['start']),date.fromisoformat(rec['end'])
         if not 0<=(end-start).days<=2:raise ValueError('Not a 1-3 day event')
-        manifest_rows.append(f'{name} {len(raw)} {hashlib.sha256(raw).hexdigest()} {top} {start:%Y%m%d} {end:%Y%m%d} {url}')
-    page_manifest='PAGES33\n'+'\n'.join(manifest_rows)+('\n' if manifest_rows else '')
+        manifest_rows.append(f'{name} {len(raw)} {hashlib.sha256(raw).hexdigest()} {top} {start:%Y%m%d} {end:%Y%m%d} '+ '|'.join(urls))
+    page_manifest='PAGES36\n'+'\n'.join(manifest_rows)+('\n' if manifest_rows else '')
     seasonal=None; seasonal_marker='NONE\n'
     sm=source/'seasonal_text.json'
     if sm.is_file():
@@ -69,16 +71,22 @@ def publish(source,target,stamp=None):
     for name,raw in pages.items():(dest/name).write_bytes(raw)
     (dest/'pages_manifest').write_text(page_manifest,encoding='ascii')
     (dest/'seasonal_text').write_text(seasonal_marker,encoding='ascii')
+    if (source/'season_audit.json').is_file():
+        shutil.copyfile(source/'season_audit.json',dest/'season_audit.json')
+        shutil.copyfile(source/'season_audit.json',target/'season_audit.json')
     (dest/'articles.json').write_text(json.dumps(records,ensure_ascii=False,indent=2),encoding='utf-8')
     print('PHOTO candidates published (URLs only)',len(pages),flush=True)
     manifest='\n'.join([ident,str(int(time.time()) if stamp is None else int(stamp))]+[f'{len(raw)} {hashlib.sha256(raw).hexdigest()}' for raw in data.values()])+'\n'
     (target/'manifest.tmp').write_text(manifest,encoding='ascii'); (target/'manifest.tmp').replace(target/'manifest')
     def esc(x):return html.escape(str(x or ''),quote=True)
     lines=['<!doctype html><meta charset="utf-8"><title>記事原典</title><h1>記事・イベント原典</h1><p>写真は公開配信せず端末が原典から取得します。</p>']
-    for rec in records:lines.append(f'<p><a href="{esc(rec["article"])}">{esc(rec["title"])}</a></p>')
+    for rec in records:
+        lines.append(f'<p><a href="{esc(rec["article"])}">{esc(rec["title"])}</a> | 写真: <a href="{esc(rec.get("photo_source",rec["article"]))}">{esc(rec.get("photo_caption") or rec.get("photo_kind"))}</a> <a href="{esc(rec["url"])}">画像</a>')
+        for alt in rec.get('alternatives',[]):lines.append(f' | 予備: <a href="{esc(alt["source"])}">{esc(alt.get("caption") or alt["kind"])}</a> <a href="{esc(alt["url"])}">画像</a>')
+        lines.append('</p>')
     if seasonal:lines.append(f'<p><a href="{esc(seasonal["url"])}">{esc(seasonal["title"])}</a>（風物詩メモ）</p>')
     (dest/'credits.html').write_text('\n'.join(lines),encoding='utf-8')
-    (target/'index.html').write_text(f'<!doctype html><meta charset="utf-8"><title>Kindle Daily</title><p>Kindle daily image feed.</p><a href="manifest">Manifest</a> | <a href="{ident}/credits.html">記事原典</a>',encoding='utf-8')
+    (target/'index.html').write_text(f'<!doctype html><meta charset="utf-8"><title>Kindle Daily</title><p>Kindle daily image feed.</p><a href="manifest">Manifest</a> | <a href="{ident}/credits.html">記事原典</a> | <a href="season_audit.json">風物詩件数</a>',encoding='utf-8')
     (target/'.nojekyll').touch()
     print('Published',ident,flush=True)
     return ident

@@ -11,7 +11,9 @@ def run(now,demo):
         # Explicitly synthetic URLs for local tests; not used in live mode.
         pairs=[(r,{'url':'https://example.com/test-%s.jpg'%i,'source':r['url']}) for i,r in enumerate(rows) if r.get('summary')]
     else:
-        pairs=seasonal_photo.prepare(rows)
+        pairs,audit=seasonal_photo.prepare(rows)
+        import json
+        (u.SCREENS/'season_audit.json').write_text(json.dumps(audit,ensure_ascii=False,indent=2),encoding='utf-8')
     for i,(row,ph) in enumerate(pairs,1):
         pages.render(row,now,ph,f'p04_{i:02}.png',demo)
     print('SEASON event photo+description candidates',len(pairs),'/',len(rows),flush=True)
